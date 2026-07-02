@@ -178,6 +178,9 @@
       "path": "packages/svelte"
     },
     {
+      "path": "packages/tabnine"
+    },
+    {
       "path": "packages/test-server"
     },
     {

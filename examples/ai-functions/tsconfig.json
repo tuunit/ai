@@ -178,6 +178,9 @@
       "path": "../../packages/sandbox-vercel"
     },
     {
+      "path": "../../packages/tabnine"
+    },
+    {
       "path": "../../packages/togetherai"
     },
     {

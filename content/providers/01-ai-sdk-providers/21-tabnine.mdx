@@ -1,0 +1,191 @@
+---
+title: Tabnine
+description: Learn how to use the Tabnine provider for the AI SDK.
+---
+
+# Tabnine Provider
+
+The Tabnine provider contains language model support for Tabnine's OpenAI-compatible chat API.
+Tabnine can front models from hosted vendors such as Google, Anthropic, and OpenAI,
+as well as private and air-gapped on-prem deployments. Because of that, model IDs are
+deployment-specific and should be treated as dynamic.
+
+## Setup
+
+The Tabnine provider is available in the `@ai-sdk/tabnine` module. You can install it with
+
+<Tabs items={['pnpm', 'npm', 'yarn', 'bun']}>
+  <Tab>
+    <Snippet text="pnpm add @ai-sdk/tabnine" dark />
+  </Tab>
+  <Tab>
+    <Snippet text="npm install @ai-sdk/tabnine" dark />
+  </Tab>
+  <Tab>
+    <Snippet text="yarn add @ai-sdk/tabnine" dark />
+  </Tab>
+  <Tab>
+    <Snippet text="bun add @ai-sdk/tabnine" dark />
+  </Tab>
+</Tabs>
+
+## Provider Instance
+
+You can import the default provider instance `tabnine` from `@ai-sdk/tabnine`:
+
+```ts
+import { tabnine } from '@ai-sdk/tabnine';
+```
+
+If you need a customized setup, you can import `createTabnine` from `@ai-sdk/tabnine`
+and create a provider instance with your settings:
+
+```ts
+import { createTabnine } from '@ai-sdk/tabnine';
+
+const provider = createTabnine({
+  apiKey: process.env.TABNINE_API_KEY,
+  baseURL: 'https://your-tabnine-host/chat/openai/v1',
+});
+```
+
+You can use the following optional settings to customize the Tabnine provider instance:
+
+- **baseURL** _string_
+
+  Base URL for the Tabnine OpenAI-compatible API.
+  There is no default host. Pass it explicitly or use the `TABNINE_BASE_URL`
+  environment variable.
+
+- **apiKey** _string_
+
+  API key that is sent using the `Authorization` header.
+  It defaults to the `TABNINE_API_KEY` environment variable.
+
+- **headers** _Record&lt;string, string&gt;_
+
+  Custom headers to include in the requests.
+
+- **fetch** _(input: RequestInfo, init?: RequestInit) => Promise&lt;Response&gt;_
+
+  Custom [fetch](https://developer.mozilla.org/en-US/docs/Web/API/fetch) implementation.
+
+- **includeUsage** _boolean_
+
+  Include usage information in streaming responses.
+
+- **supportsStructuredOutputs** _boolean_
+
+  Whether the provider should use strict JSON schema response formats when a schema is provided.
+
+- **modelRegistry** _TabnineModelRegistry | () => TabnineModelRegistry | undefined_
+
+  Optional live model registry for the current deployment. Use this when you already
+  fetched Tabnine's available models and want the provider to infer capabilities such as
+  reasoning support dynamically per model.
+
+## Language Models
+
+The Tabnine provider instance is a function that you can invoke to create a language model:
+
+```ts
+const model = tabnine('tabnine-protected-model');
+```
+
+Model IDs are not fixed by the SDK. Use whatever model identifiers your Tabnine
+deployment exposes, such as upstream vendor models or internal local models.
+
+## Example
+
+```ts
+import { tabnine } from '@ai-sdk/tabnine';
+import { generateText } from 'ai';
+
+const result = await generateText({
+  model: tabnine('tabnine-protected-model'),
+  prompt: 'Write a vegetarian lasagna recipe for 4 people.',
+});
+
+console.log(result.text);
+```
+
+## Provider Options
+
+Tabnine models can expose additional reasoning metadata through provider-specific options.
+You can pass them via `providerOptions.tabnine`:
+
+```ts
+import {
+  tabnine,
+  type TabnineLanguageModelChatOptions,
+} from '@ai-sdk/tabnine';
+import { generateText } from 'ai';
+
+const result = await generateText({
+  model: tabnine('tabnine-protected-model'),
+  prompt: 'Solve 15 * 24.',
+  providerOptions: {
+    tabnine: {
+      capabilities: ['agent', 'gemini-thinking'],
+    } satisfies TabnineLanguageModelChatOptions,
+  },
+});
+```
+
+When you already have a live Tabnine model list, you can register it once and let the provider
+reuse the metadata automatically:
+
+```ts
+import { setTabnineModelRegistry } from '@ai-sdk/tabnine';
+
+setTabnineModelRegistry({
+  'gemini-2-5-pro': {
+    id: 'remote-gemini-2.5-pro',
+    capabilities: ['agent', 'gemini-thinking'],
+    thinking_enabled: true,
+    thinking_mode: 'structured',
+  },
+});
+```
+
+If you want the registry to stay instance-local and update dynamically, pass it to
+`createTabnine`:
+
+```ts
+import {
+  createTabnine,
+  type TabnineModelRegistry,
+} from '@ai-sdk/tabnine';
+
+let currentModels: TabnineModelRegistry = {};
+
+const provider = createTabnine({
+  apiKey: process.env.TABNINE_API_KEY,
+  baseURL: 'https://your-tabnine-host/chat/openai/v1',
+  modelRegistry: () => currentModels,
+});
+
+currentModels = {
+  'anthropic-claude-sonnet': {
+    capabilities: ['agent', 'anthropic-thinking'],
+  },
+  'local-gguf-model': {
+    capabilities: ['agent'],
+  },
+};
+```
+
+## Tabnine-specific behavior
+
+The provider adds a few compatibility fixes on top of the shared OpenAI-compatible implementation:
+
+- injects `cloud-sla: onprem` headers
+- infers Gemini and Anthropic thinking support from `gemini-thinking`,
+  `anthropic-thinking`, and `thinking-tag` capabilities
+- serializes assistant reasoning back into Tabnine's expected formats
+- normalizes Tabnine streaming responses so tool calls and reasoning chunks map cleanly into AI SDK results
+
+## Unsupported model types
+
+The Tabnine package currently supports chat language models only.
+Embedding and image model lookups throw `NoSuchModelError`.
